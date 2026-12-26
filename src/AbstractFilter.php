@@ -74,18 +74,30 @@ abstract class AbstractFilter implements Arrayable
     private function unsetRelationsOnPure(Builder $builder): void
     {
         $builder
-            ->when($this->request->has(self::PARAM_PURE), fn (Builder $builder) => $builder->withoutEagerLoads());
+            ->when($this->request->query->has(self::PARAM_PURE), fn (Builder $builder) => $builder->withoutEagerLoads());
     }
 
     private function paginate(Builder $builder): void
     {
-        $requestOffset = $this->request->input(self::PARAM_OFFSET, 0);
-        if (!is_numeric($requestOffset)) {
-            $requestOffset = 0;
-        }
+        $limit = $this->getLimit();
         $builder
-            ->offset($requestOffset)
-            ->when($this->getLimit() > 0, fn ($builder) => $builder->limit($this->getLimit()));
+            ->offset($this->getOffset())
+            ->when($limit > 0, fn ($builder) => $builder->limit($limit));
+    }
+
+    /**
+     * Paging is read from the query string only, as the filters are: a body must not be able to change it.
+     */
+    private function pagingParam(string $name): ?int
+    {
+        $value = $this->request->query->all()[$name] ?? null;
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function getOffset(): int
+    {
+        return max(0, $this->pagingParam(self::PARAM_OFFSET) ?? 0);
     }
 
     private function parseFilters(): void
@@ -191,12 +203,13 @@ abstract class AbstractFilter implements Arrayable
     private function getLimit(): int
     {
         $maxLimit = $this->maxLimit ?? self::$defaultMaxLimit;
-        $requestLimit = $this->request->input(self::PARAM_LIMIT);
-        if (!is_numeric($requestLimit)) {
+        $requestLimit = $this->pagingParam(self::PARAM_LIMIT);
+        // With a maximum set, a limit below one would mean "no limit": it is no request for a size at all.
+        if ($requestLimit === null || ($maxLimit > 0 && $requestLimit < 1)) {
             $requestLimit = $this->limit ?? self::$defaultLimit;
         }
 
-        return ($maxLimit > 0 && $requestLimit > $maxLimit) ? $maxLimit : $requestLimit;
+        return ($maxLimit > 0 && $requestLimit > $maxLimit) ? $maxLimit : max(0, $requestLimit);
     }
 
     public function setMaxLimit(int $maxLimit): self

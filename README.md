@@ -138,6 +138,8 @@ class PostFilter extends AbstractFilter
 
 ## Limit
 For security reasons, the `limit` field is set to a maximum value. If the request specifies a value greater, it will be reset to the default value.
+- `limit`, `offset` and `pure` are read from the query string only; a request body cannot set them.
+- While a maximum is set, a `limit` below `1` is ignored and the default limit is used.
 - Default it set to `30`
 - You can override this value in Filter class - overwrite the `maxLimit` property.
 - Or you can override it system-wide in `AppServiceProvider`
